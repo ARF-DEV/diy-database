@@ -1,6 +1,10 @@
 // go struct based context free grammar implementation
 package grammar
 
+import (
+	"fmt"
+)
+
 type (
 	Symbol     int
 	Production struct {
@@ -20,7 +24,7 @@ type (
 
 const (
 	// terminal symbols
-	Empty Symbol = iota
+	AugmentStart Symbol = iota
 	KeywordSelect
 	KeywordFrom
 	Identifier
@@ -31,31 +35,34 @@ const (
 	Statement // augment grammar
 	StatementSelect
 	SelectList
-
-	AugmentStart
 )
 
 // symbols expect augment grammar
 var symbols []Symbol = []Symbol{
+	AugmentStart,
 	KeywordSelect,
-	KeywordFrom, Identifier, OperatorSemi,
+	KeywordFrom,
+	Identifier,
+	OperatorSemi,
 	OperatorComma,
+	Statement,
 	StatementSelect,
 	SelectList,
 }
 
 type generator struct {
-	startSymbol Symbol
-	productions []Production
-	visited     map[LRItem]struct{}
+	startSymbol     Symbol
+	productions     []Production
+	visited         map[LRItem]int
+	transitionTable [][]int
 }
 
-func NewGenerator(productions []Production, startSymbol Symbol, ignoreSymbol bool) generator {
+func NewGenerator(productions []Production, startSymbol Symbol, ignoreStart bool) generator {
 	g := generator{
 		startSymbol: startSymbol,
-		visited:     map[LRItem]struct{}{},
+		visited:     map[LRItem]int{},
 	}
-	if ignoreSymbol {
+	if ignoreStart {
 		g.productions = productions
 	} else {
 		p := make([]Production, len(productions)+1)
@@ -68,50 +75,6 @@ func NewGenerator(productions []Production, startSymbol Symbol, ignoreSymbol boo
 	return g
 }
 
-func (g *generator) generateLRItems() []LRItem {
-	lrItems := []LRItem{}
-	for idx := range g.productions {
-		lrItems = append(lrItems, g.lrItemsFromProduction(idx)...)
-	}
-	return lrItems
-}
-
-// DEPRECATED
-func (g *generator) lrItemsFromProduction(idx int) []LRItem {
-	lrItems := []LRItem{}
-	// a queue
-	queue := []LRItem{
-		{ProductionIdx: idx, DotPosition: 0},
-	}
-	if g.visited == nil {
-		g.visited = map[LRItem]struct{}{}
-	}
-
-	for len(queue) > 0 {
-		item := queue[0]
-		queue = queue[1:]
-		if _, isVisited := g.visited[item]; isVisited {
-			continue
-		}
-
-		g.visited[item] = struct{}{}
-		lrItems = append(lrItems, item)
-		production := g.productions[item.ProductionIdx]
-		if len(production.Parts) > item.DotPosition {
-			queue = append(queue, LRItem{ProductionIdx: item.ProductionIdx, DotPosition: item.DotPosition + 1})
-		}
-		// do closure operation if non terminal
-		if len(production.Parts) > 0 && item.DotPosition < len(production.Parts) {
-			nextSymbol := production.Parts[item.DotPosition]
-			if isNonTerminal(nextSymbol) {
-				closureLRItems := g.closure(nextSymbol)
-				queue = append(queue, closureLRItems...)
-			}
-		}
-	}
-	return lrItems
-}
-
 func (g *generator) closure(symbol Symbol) []LRItem {
 	lrItems := []LRItem{}
 	for idx, p := range g.productions {
@@ -120,6 +83,60 @@ func (g *generator) closure(symbol Symbol) []LRItem {
 		}
 	}
 	return lrItems
+}
+
+func (g *generator) getStateV2(item LRItem, id int) State {
+	state := State{}
+	// item.parentStateIdx = id
+	stack := []LRItem{item}
+
+	for len(stack) > 0 {
+		currentItem := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+
+		if _, visited := g.visited[item]; visited {
+			continue
+		}
+		g.visited[currentItem] = id
+		state = append(state, currentItem)
+
+		if currentItem.DotPosition >= len(g.productions[currentItem.ProductionIdx].Parts) {
+			continue
+		}
+
+		nextSymbol := g.productions[currentItem.ProductionIdx].Parts[currentItem.DotPosition]
+		if !isNonTerminal(nextSymbol) {
+			continue
+		}
+
+		clsr := g.closureV2(nextSymbol, nil)
+		// for i := range len(clsr) {
+		// 	clsr[i].parentStateIdx = id
+		// }
+		state = append(state, clsr...)
+	}
+	return state
+}
+
+func (g *generator) closureV2(sym Symbol, visited []bool) []LRItem {
+	if visited == nil {
+		visited = make([]bool, len(symbols))
+	}
+
+	clsr := []LRItem{}
+	if !isNonTerminal(sym) || visited[sym] {
+		return []LRItem{}
+	}
+	visited[sym] = true
+
+	for idx, p := range g.productions {
+		if p.Symbol == sym {
+			clsr = append(clsr, LRItem{ProductionIdx: idx, DotPosition: 0})
+			clsr = append(clsr, g.closureV2(p.Parts[0], visited)...)
+		}
+	}
+
+	return clsr
 }
 
 func isNonTerminal(symbol Symbol) bool {
@@ -133,6 +150,35 @@ func isNonTerminal(symbol Symbol) bool {
 	return found
 }
 
+// TODO: find out ways to generate transition matrix
+func (g *generator) GenerateStatesV2() []State {
+	states := []State{}
+	startItemStack := []LRItem{
+		{ProductionIdx: 0, DotPosition: 0},
+	}
+
+	for len(startItemStack) > 0 {
+		startItem := startItemStack[len(startItemStack)-1]
+		startItemStack = startItemStack[:len(startItemStack)-1]
+
+		curState := len(states)
+		state := g.getStateV2(startItem, 0)
+		states = append(states, state)
+		if startItem.DotPosition < len(g.productions[startItem.ProductionIdx].Parts) {
+			// next state
+			for _, stateItem := range state {
+				stateItem.DotPosition++
+				stateItem.parentStateIdx = curState
+				if stateItem.DotPosition > len(g.productions[stateItem.ProductionIdx].Parts) {
+					continue
+				}
+				startItemStack = append(startItemStack, stateItem)
+			}
+		}
+	}
+	return states
+}
+
 func (g *generator) GenerateStates() []State {
 	// start from augment
 	stack := []LRItem{
@@ -144,7 +190,7 @@ func (g *generator) GenerateStates() []State {
 		stack = stack[:len(stack)-1]
 
 		// all state start with one start LR item
-		state := g.getState([]LRItem{item})
+		state := g.getState(item)
 		states = append(states, state)
 		curState := len(states) - 1
 		// handle transition
@@ -162,18 +208,20 @@ func (g *generator) GenerateStates() []State {
 	return states
 }
 
-func (g *generator) getState(stack []LRItem) []LRItem {
+func (g *generator) getState(startState LRItem) []LRItem {
+	stack := []LRItem{startState}
 	finalState := []LRItem{}
 	for len(stack) > 0 {
+		// each stack item is a start of a state
 		item := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		if _, visited := g.visited[item]; visited {
 			continue
 		}
 		if g.visited == nil {
-			g.visited = map[LRItem]struct{}{}
+			g.visited = map[LRItem]int{}
 		}
-		g.visited[item] = struct{}{}
+		g.visited[item] = 0
 		production := g.productions[item.ProductionIdx]
 		if item.DotPosition < len(production.Parts) {
 			nextSymbol := production.Parts[item.DotPosition]
@@ -193,4 +241,33 @@ func (g *generator) augment() Production {
 			g.startSymbol,
 		},
 	}
+}
+
+func (g *generator) generateTransitionTable(states []State) [][]int {
+	transitionTable := make([][]int, len(states))
+	// TODO: maybe need some validation?
+
+	// init empty table
+	for i := range len(states) {
+		row := make([]int, len(symbols)) // all symbol + eof
+		transitionTable[i] = row
+	}
+	fmt.Println(transitionTable)
+
+	// the table dimensions are States x Symbols
+	for i := range len(states) {
+		fmt.Println("Debug state: ", i)
+		state := states[i]
+		for _, item := range state {
+			p := g.productions[item.ProductionIdx]
+			if item.DotPosition == len(p.Parts) {
+				fmt.Printf("DEBUG: EOF -> %s\n", item.String(g.productions))
+				continue
+			}
+			sym := p.Parts[item.DotPosition]
+			fmt.Println(item.String(g.productions), item, sym, symbolToStr[sym])
+			transitionTable[item.parentStateIdx][sym] = i // TODO: ?? maybe i ??
+		}
+	}
+	return transitionTable
 }

@@ -10,8 +10,8 @@ func (g *generator) StatesToString(item State) string {
 	for _, lr := range item {
 		s := ""
 		s += fmt.Sprintf("%v\n", lr)
-		s += fmt.Sprintf("%v\n", g.productions[lr.ProductionIdx])
-		s += fmt.Sprintf("%v\n", lr.String(g.productions))
+		s += fmt.Sprintf("%v", g.productions[lr.ProductionIdx])
+		s += fmt.Sprintf("%v\n\n", lr.String(g.productions))
 		r += s
 	}
 	r += fmt.Sprintln("======================")
@@ -46,7 +46,6 @@ func (item LRItem) String(productions []Production) string {
 }
 
 var symbolToStr = map[Symbol]string{
-	Empty:           "Empty",
 	KeywordSelect:   "Keyword_Select",
 	KeywordFrom:     "Keyword_From",
 	Identifier:      "Ident",

@@ -7,113 +7,6 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestGenerateLRItems(t *testing.T) {
-	cases := []struct {
-		name     string
-		expected []LRItem
-		input    []Production
-	}{
-		{
-			name: "empty production should return 1 LR item (with dot position = 0)",
-			expected: []LRItem{
-				{
-					ProductionIdx: 0,
-					DotPosition:   0,
-				},
-			},
-			input: []Production{
-				{
-					Empty,
-					[]Symbol{},
-				},
-			},
-		},
-		{
-			name: "return 4 lr items on SELECT IDENT and empty production",
-			expected: []LRItem{
-				{ProductionIdx: 0, DotPosition: 0},
-				{ProductionIdx: 1, DotPosition: 0},
-				{ProductionIdx: 1, DotPosition: 1},
-				{ProductionIdx: 1, DotPosition: 2},
-			},
-			input: []Production{
-				{
-					Empty,
-					[]Symbol{},
-				},
-				{
-					StatementSelect,
-					[]Symbol{
-						KeywordSelect,
-						Identifier,
-					},
-				},
-			},
-		},
-		{
-			name: "valid production with nested non-terminal rules",
-			expected: []LRItem{
-				{ProductionIdx: 0, DotPosition: 0},
-				{ProductionIdx: 0, DotPosition: 1},
-				{ProductionIdx: 1, DotPosition: 0},
-				{ProductionIdx: 1, DotPosition: 1},
-				{ProductionIdx: 1, DotPosition: 2},
-			},
-			input: []Production{
-				{
-					Statement,
-					[]Symbol{
-						StatementSelect,
-					},
-				},
-				{
-					StatementSelect,
-					[]Symbol{
-						KeywordSelect,
-						Identifier,
-					},
-				},
-			},
-		},
-		{
-			name: "valid LR states for simple SELECT query",
-			expected: []LRItem{
-				{ProductionIdx: 0, DotPosition: 0},
-				{ProductionIdx: 0, DotPosition: 1},
-				{ProductionIdx: 1, DotPosition: 0},
-				{ProductionIdx: 1, DotPosition: 1},
-				{ProductionIdx: 1, DotPosition: 2},
-				{ProductionIdx: 1, DotPosition: 3},
-				{ProductionIdx: 1, DotPosition: 4},
-			},
-			input: []Production{
-				{
-					Statement,
-					[]Symbol{
-						StatementSelect,
-					},
-				},
-				{
-					StatementSelect,
-					[]Symbol{
-						KeywordSelect,
-						Identifier,
-						KeywordFrom,
-						OperatorSemi,
-					},
-				},
-			},
-		},
-	}
-
-	for _, tc := range cases {
-		g := NewGenerator(tc.input, Statement, true)
-		lrItems := g.generateLRItems()
-		assert.Len(t, lrItems, len(tc.expected))
-		assert.Equal(t, tc.expected, lrItems)
-	}
-}
-
 func TestGenerateState(t *testing.T) {
 	t.Run("testing generate state", func(t *testing.T) {
 		input := []Production{
@@ -182,9 +75,44 @@ func TestGenerateState(t *testing.T) {
 		}
 
 		g := NewGenerator(input, Statement, false)
-		states := g.GenerateStates()
+		states := g.GenerateStatesV2()
 		printState(&g, states)
 		assert.Equal(t, expected, states)
+	})
+}
+
+func TestGenerateTransitionTable(t *testing.T) {
+	t.Run("testing generate transition table", func(t *testing.T) {
+		input := []Production{
+			{
+				Statement,
+				[]Symbol{
+					StatementSelect,
+				},
+			},
+			{
+				StatementSelect,
+				[]Symbol{
+					KeywordSelect,
+					Identifier,
+					KeywordFrom,
+					Identifier,
+					OperatorSemi,
+				},
+			},
+		}
+
+		gen := NewGenerator(input, Statement, false)
+		states := gen.GenerateStates()
+		printState(&gen, states)
+		table := gen.generateTransitionTable(states)
+
+		for _, s := range symbols {
+			fmt.Println(s, symbolToStr[s])
+		}
+		for _, r := range table {
+			fmt.Println(r)
+		}
 	})
 }
 
