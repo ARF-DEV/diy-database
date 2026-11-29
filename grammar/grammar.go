@@ -162,7 +162,7 @@ func (g *generator) GenerateStatesV2() []State {
 		startItemStack = startItemStack[:len(startItemStack)-1]
 
 		curState := len(states)
-		state := g.getStateV2(startItem, 0)
+		state := g.getStateV2(startItem, curState)
 		states = append(states, state)
 		if startItem.DotPosition < len(g.productions[startItem.ProductionIdx].Parts) {
 			// next state
@@ -249,23 +249,28 @@ func (g *generator) generateTransitionTable(states []State) [][]int {
 
 	// init empty table
 	for i := range len(states) {
-		row := make([]int, len(symbols)) // all symbol + eof
+		row := make([]int, len(symbols))
+		for i := range row {
+			row[i] = -1
+		}
 		transitionTable[i] = row
 	}
 	fmt.Println(transitionTable)
 
 	// the table dimensions are States x Symbols
 	for i := range len(states) {
-		fmt.Println("Debug state: ", i)
 		state := states[i]
+		fmt.Println("Debug state: ", i)
 		for _, item := range state {
 			p := g.productions[item.ProductionIdx]
-			if item.DotPosition == len(p.Parts) {
+			if item.DotPosition-1 == len(p.Parts) {
 				fmt.Printf("DEBUG: EOF -> %s\n", item.String(g.productions))
 				continue
 			}
-			sym := p.Parts[item.DotPosition]
-			fmt.Println(item.String(g.productions), item, sym, symbolToStr[sym])
+
+			sym := p.Parts[max(0, item.DotPosition-1)]
+			fmt.Println(item.String(g.productions), sym, symbolToStr[sym], i)
+			// TODO: i think this is related to conflict handling, need to learn how to handle this
 			transitionTable[item.parentStateIdx][sym] = i // TODO: ?? maybe i ??
 		}
 	}

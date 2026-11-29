@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-func (g *generator) StatesToString(item State) string {
+func (g *generator) StateToString(item State) string {
 	r := ""
 	for _, lr := range item {
 		s := ""
@@ -42,6 +42,7 @@ func (item LRItem) String(productions []Production) string {
 			j++
 		}
 	}
+	strs = append(strs, fmt.Sprintf("parentState: (%v)", item.parentStateIdx))
 	return strings.Join(strs, " ")
 }
 

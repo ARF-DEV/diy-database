@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestGenerateState(t *testing.T) {
@@ -94,16 +95,35 @@ func TestGenerateTransitionTable(t *testing.T) {
 				StatementSelect,
 				[]Symbol{
 					KeywordSelect,
-					Identifier,
+					SelectList,
 					KeywordFrom,
 					Identifier,
 					OperatorSemi,
+				},
+			},
+			{
+				SelectList,
+				[]Symbol{
+					SelectList,
+					Identifier,
 				},
 			},
 		}
 
 		gen := NewGenerator(input, Statement, false)
 		states := gen.GenerateStates()
+		expected := [][]int{
+			{-1, 1, -1, -1, -1, -1, 9, 8, -1},
+			{-1, -1, -1, -1, -1, -1, -1, -1, 2},
+			{-1, -1, -1, 3, -1, -1, -1, -1, -1},
+			{-1, -1, -1, -1, -1, -1, -1, -1, -1},
+			{-1, -1, 5, -1, -1, -1, -1, -1, -1},
+			{-1, -1, -1, 6, -1, -1, -1, -1, -1},
+			{-1, -1, -1, -1, 7, -1, -1, -1, -1},
+			{-1, -1, -1, -1, -1, -1, -1, -1, -1},
+			{-1, -1, -1, -1, -1, -1, -1, -1, -1},
+			{-1, -1, -1, -1, -1, -1, -1, -1, -1},
+		}
 		printState(&gen, states)
 		table := gen.generateTransitionTable(states)
 
@@ -113,12 +133,14 @@ func TestGenerateTransitionTable(t *testing.T) {
 		for _, r := range table {
 			fmt.Println(r)
 		}
+
+		require.Equal(t, expected, table)
 	})
 }
 
 func printState(g *generator, s []State) {
 	for i, s := range s {
-		a := g.StatesToString(s)
+		a := g.StateToString(s)
 		fmt.Println("state", i)
 		fmt.Println(a)
 	}
