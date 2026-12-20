@@ -5,55 +5,55 @@ import (
 	"strings"
 )
 
-func (g *generator) StateToString(item State) string {
-	r := ""
-	for _, lr := range item {
-		s := ""
-		s += fmt.Sprintf("%v\n", lr)
-		s += fmt.Sprintf("%v", g.productions[lr.ProductionIdx])
-		s += fmt.Sprintf("%v\n\n", lr.String(g.productions))
-		r += s
+func nameOf(symbol Symbol) string {
+	if name, ok := symbolToStr[symbol]; ok {
+		return name
 	}
-	r += fmt.Sprintln("======================")
-	return r
+	return fmt.Sprintf("symbol(%d)", symbol)
+}
+
+func StateToString(state State, productions []Production) string {
+	var b strings.Builder
+	for _, item := range state {
+		fmt.Fprintf(&b, "%v\n", item)
+		b.WriteString(productions[item.ProductionIdx].String())
+		fmt.Fprintf(&b, "%v\n\n", item.String(productions))
+	}
+	b.WriteString("======================\n")
+	return b.String()
 }
 
 func (p Production) String() string {
-	s := ""
-	s += "symbol: " + symbolToStr[p.Symbol] + "\n"
-	parts := []string{}
-	for _, p := range p.Parts {
-		parts = append(parts, symbolToStr[p])
+	parts := make([]string, len(p.Parts))
+	for i, part := range p.Parts {
+		parts[i] = nameOf(part)
 	}
-	s += "parts: [" + strings.Join(parts, ",") + "]\n"
-	return s
+	return fmt.Sprintf("symbol: %s\nparts: [%s]\n", nameOf(p.Symbol), strings.Join(parts, ","))
 }
 
 func (item LRItem) String(productions []Production) string {
 	production := productions[item.ProductionIdx]
-	strs := make([]string, len(production.Parts)+1)
-	j := 0
-	for i := range len(strs) {
+	parts := make([]string, 0, len(production.Parts)+1)
+	for i, part := range production.Parts {
 		if i == item.DotPosition {
-			strs[i] = "*"
-		} else {
-			part := production.Parts[j]
-			strs[i] = symbolToStr[part]
-			j++
+			parts = append(parts, "*")
 		}
+		parts = append(parts, nameOf(part))
 	}
-	strs = append(strs, fmt.Sprintf("parentState: (%v)", item.parentStateIdx))
-	return strings.Join(strs, " ")
+	if item.DotPosition >= len(production.Parts) {
+		parts = append(parts, "*")
+	}
+	return strings.Join(parts, " ")
 }
 
 var symbolToStr = map[Symbol]string{
+	AugmentStart:    "Augment_Start",
 	KeywordSelect:   "Keyword_Select",
 	KeywordFrom:     "Keyword_From",
 	Identifier:      "Ident",
-	SelectList:      "Select_List",
 	OperatorSemi:    "Semi",
 	OperatorComma:   "Comma",
 	Statement:       "Statement",
 	StatementSelect: "Statement_Select",
-	AugmentStart:    "Augment_Start",
+	SelectList:      "Select_List",
 }
