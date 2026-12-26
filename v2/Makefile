@@ -1,13 +1,14 @@
 .PHONY: build run test
 
-# simple clang first later maybe migrate to cmake
 build:
-	clang++ ./main.cpp -o ./build/app
+	cmake -S . -B build
 
 run: build
-	./build/app
+	cmake --build build --target app
+	cd build && ./app
 
-test:
-	cmake -S . -B build
+test: build
 	cmake --build build --target testing
 	cd build && ctest
+
+
